@@ -1,779 +1,346 @@
-#include <Servo.h>
+#include <Wire.h>
+#include <Adafruit_PWMServoDriver.h>
 
-/*
-   ============================================================
-                  STAIR CLIMBING ROVER
-   ============================================================
+// ======================================================
+// PCA9685
+// ======================================================
 
-   CONTROLLER:
-   Arduino Mega 2560
+Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver(0x40);
 
-   MOTORS:
-   6 x 25GA370 DC Gear Motors
+// PCA9685 servo channels
+#define SERVO1 0
+#define SERVO2 1
+#define SERVO3 2
+#define SERVO4 3
+#define SERVO5 4
+#define SERVO6 5
 
-   MOTOR DRIVERS:
-   3 x DRV8833 Dual H-Bridge
+// Servo pulse limits
+#define SERVO_MIN 150
+#define SERVO_MAX 600
 
-   SERVOS:
-   6 x TGY-R5180MG
+// ======================================================
+// DRV8833 #1
+// Motors 1 and 2
+// ======================================================
 
-   MOTOR ARRANGEMENT:
+#define M1_IN1 22
+#define M1_IN2 23
 
-        FRONT
-     M1       M4
-     M2       M5
-     M3       M6
-        REAR
+#define M2_IN1 24
+#define M2_IN2 25
 
-   M1 = Front Left
-   M2 = Middle Left
-   M3 = Rear Left
+// ======================================================
+// DRV8833 #2
+// Motors 3 and 4
+// ======================================================
 
-   M4 = Front Right
-   M5 = Middle Right
-   M6 = Rear Right
+#define M3_IN1 26
+#define M3_IN2 27
 
-   DRV8833 #1 -> M1 + M4
-   DRV8833 #2 -> M2 + M5
-   DRV8833 #3 -> M3 + M6
+#define M4_IN1 28
+#define M4_IN2 29
 
-   ============================================================
-*/
+// ======================================================
+// HW-310 L293D
+// Motors 5 and 6
+// ======================================================
 
+#define M5_IN1 30
+#define M5_IN2 31
 
-// ============================================================
-// MOTOR PINS
-// ============================================================
+#define M6_IN1 32
+#define M6_IN2 33
 
-// Motor 1 - Front Left
-const int M1_PWM = 2;
-const int M1_DIR = 22;
+// ======================================================
+// MOTOR FUNCTIONS
+// ======================================================
 
-// Motor 4 - Front Right
-const int M4_PWM = 3;
-const int M4_DIR = 23;
-
-// Motor 2 - Middle Left
-const int M2_PWM = 4;
-const int M2_DIR = 24;
-
-// Motor 5 - Middle Right
-const int M5_PWM = 5;
-const int M5_DIR = 25;
-
-// Motor 3 - Rear Left
-const int M3_PWM = 6;
-const int M3_DIR = 26;
-
-// Motor 6 - Rear Right
-const int M6_PWM = 7;
-const int M6_DIR = 27;
-
-
-// ============================================================
-// SERVO PINS
-// ============================================================
-
-const int SERVO1_PIN = 8;
-const int SERVO2_PIN = 9;
-const int SERVO3_PIN = 10;
-const int SERVO4_PIN = 11;
-const int SERVO5_PIN = 12;
-const int SERVO6_PIN = 13;
-
-
-// ============================================================
-// SERVO OBJECTS
-// ============================================================
-
-Servo servo1;
-Servo servo2;
-Servo servo3;
-Servo servo4;
-Servo servo5;
-Servo servo6;
-
-
-// ============================================================
-// SPEED
-// ============================================================
-
-int motorSpeed = 150;
-
-
-// ============================================================
-// SERVO POSITIONS
-//
-// These are STARTING VALUES.
-// You MUST calibrate them for your mechanical linkage.
-// ============================================================
-
-// Normal driving position
-int SERVO_CENTER = 90;
-
-// Arm raised position
-int SERVO_RAISED = 70;
-
-// Arm lowered position
-int SERVO_LOWERED = 120;
-
-
-// ============================================================
-// FUNCTION: CONTROL ONE MOTOR
-// ============================================================
-
-void motorControl(int pwmPin, int dirPin, int speedValue)
+void motorForward(int in1, int in2)
 {
-  speedValue = constrain(speedValue, -255, 255);
-
-  if (speedValue > 0)
-  {
-    digitalWrite(dirPin, HIGH);
-    analogWrite(pwmPin, speedValue);
-  }
-  else if (speedValue < 0)
-  {
-    digitalWrite(dirPin, LOW);
-    analogWrite(pwmPin, -speedValue);
-  }
-  else
-  {
-    analogWrite(pwmPin, 0);
-    digitalWrite(dirPin, LOW);
-  }
+  digitalWrite(in1, HIGH);
+  digitalWrite(in2, LOW);
 }
 
-
-// ============================================================
-// STOP ALL MOTORS
-// ============================================================
-
-void stopMotors()
+void motorBackward(int in1, int in2)
 {
-  motorControl(M1_PWM, M1_DIR, 0);
-  motorControl(M2_PWM, M2_DIR, 0);
-  motorControl(M3_PWM, M3_DIR, 0);
-
-  motorControl(M4_PWM, M4_DIR, 0);
-  motorControl(M5_PWM, M5_DIR, 0);
-  motorControl(M6_PWM, M6_DIR, 0);
-
-  Serial.println("MOTORS STOPPED");
+  digitalWrite(in1, LOW);
+  digitalWrite(in2, HIGH);
 }
 
-
-// ============================================================
-// FORWARD
-// ============================================================
-
-void moveForward()
+void motorStop(int in1, int in2)
 {
-  motorControl(M1_PWM, M1_DIR, motorSpeed);
-  motorControl(M2_PWM, M2_DIR, motorSpeed);
-  motorControl(M3_PWM, M3_DIR, motorSpeed);
-
-  motorControl(M4_PWM, M4_DIR, motorSpeed);
-  motorControl(M5_PWM, M5_DIR, motorSpeed);
-  motorControl(M6_PWM, M6_DIR, motorSpeed);
-
-  Serial.println("FORWARD");
+  digitalWrite(in1, LOW);
+  digitalWrite(in2, LOW);
 }
 
+// ======================================================
+// ALL MOTORS
+// ======================================================
 
-// ============================================================
-// BACKWARD
-// ============================================================
-
-void moveBackward()
+void allForward()
 {
-  motorControl(M1_PWM, M1_DIR, -motorSpeed);
-  motorControl(M2_PWM, M2_DIR, -motorSpeed);
-  motorControl(M3_PWM, M3_DIR, -motorSpeed);
-
-  motorControl(M4_PWM, M4_DIR, -motorSpeed);
-  motorControl(M5_PWM, M5_DIR, -motorSpeed);
-  motorControl(M6_PWM, M6_DIR, -motorSpeed);
-
-  Serial.println("BACKWARD");
+  motorForward(M1_IN1, M1_IN2);
+  motorForward(M2_IN1, M2_IN2);
+  motorForward(M3_IN1, M3_IN2);
+  motorForward(M4_IN1, M4_IN2);
+  motorForward(M5_IN1, M5_IN2);
+  motorForward(M6_IN1, M6_IN2);
 }
 
+void allBackward()
+{
+  motorBackward(M1_IN1, M1_IN2);
+  motorBackward(M2_IN1, M2_IN2);
+  motorBackward(M3_IN1, M3_IN2);
+  motorBackward(M4_IN1, M4_IN2);
+  motorBackward(M5_IN1, M5_IN2);
+  motorBackward(M6_IN1, M6_IN2);
+}
 
-// ============================================================
-// TURN LEFT
-// ============================================================
+void allStop()
+{
+  motorStop(M1_IN1, M1_IN2);
+  motorStop(M2_IN1, M2_IN2);
+  motorStop(M3_IN1, M3_IN2);
+  motorStop(M4_IN1, M4_IN2);
+  motorStop(M5_IN1, M5_IN2);
+  motorStop(M6_IN1, M6_IN2);
+}
+
+// ======================================================
+// LEFT / RIGHT
+// ======================================================
+
+// Change these motor groups if your physical motor
+// arrangement is different.
 
 void turnLeft()
 {
   // Left side backward
-  motorControl(M1_PWM, M1_DIR, -motorSpeed);
-  motorControl(M2_PWM, M2_DIR, -motorSpeed);
-  motorControl(M3_PWM, M3_DIR, -motorSpeed);
+  motorBackward(M1_IN1, M1_IN2);
+  motorBackward(M2_IN1, M2_IN2);
+  motorBackward(M3_IN1, M3_IN2);
 
   // Right side forward
-  motorControl(M4_PWM, M4_DIR, motorSpeed);
-  motorControl(M5_PWM, M5_DIR, motorSpeed);
-  motorControl(M6_PWM, M6_DIR, motorSpeed);
-
-  Serial.println("LEFT");
+  motorForward(M4_IN1, M4_IN2);
+  motorForward(M5_IN1, M5_IN2);
+  motorForward(M6_IN1, M6_IN2);
 }
-
-
-// ============================================================
-// TURN RIGHT
-// ============================================================
 
 void turnRight()
 {
   // Left side forward
-  motorControl(M1_PWM, M1_DIR, motorSpeed);
-  motorControl(M2_PWM, M2_DIR, motorSpeed);
-  motorControl(M3_PWM, M3_DIR, motorSpeed);
+  motorForward(M1_IN1, M1_IN2);
+  motorForward(M2_IN1, M2_IN2);
+  motorForward(M3_IN1, M3_IN2);
 
   // Right side backward
-  motorControl(M4_PWM, M4_DIR, -motorSpeed);
-  motorControl(M5_PWM, M5_DIR, -motorSpeed);
-  motorControl(M6_PWM, M6_DIR, -motorSpeed);
-
-  Serial.println("RIGHT");
+  motorBackward(M4_IN1, M4_IN2);
+  motorBackward(M5_IN1, M5_IN2);
+  motorBackward(M6_IN1, M6_IN2);
 }
 
+// ======================================================
+// SERVO FUNCTION
+// ======================================================
 
-// ============================================================
-// SET ALL SERVOS
-// ============================================================
-
-void setAllServos(int angle)
+void setServoAngle(uint8_t channel, int angle)
 {
   angle = constrain(angle, 0, 180);
 
-  servo1.write(angle);
-  servo2.write(angle);
-  servo3.write(angle);
-  servo4.write(angle);
-  servo5.write(angle);
-  servo6.write(angle);
+  int pulse = map(angle, 0, 180, SERVO_MIN, SERVO_MAX);
+
+  pwm.setPWM(channel, 0, pulse);
 }
 
-
-// ============================================================
-// SERVO CENTER POSITION
-// ============================================================
+// ======================================================
+// CENTER ALL SERVOS
+// ======================================================
 
 void centerServos()
 {
-  setAllServos(SERVO_CENTER);
-
-  Serial.println("SERVOS CENTER");
+  setServoAngle(SERVO1, 90);
+  setServoAngle(SERVO2, 90);
+  setServoAngle(SERVO3, 90);
+  setServoAngle(SERVO4, 90);
+  setServoAngle(SERVO5, 90);
+  setServoAngle(SERVO6, 90);
 }
 
+// ======================================================
+// STAIR SERVO POSITIONS
+// ======================================================
 
-// ============================================================
-// RAISE ALL ARMS
-// ============================================================
-
-void raiseArms()
+void stairPosition1()
 {
-  setAllServos(SERVO_RAISED);
+  setServoAngle(SERVO1, 60);
+  setServoAngle(SERVO2, 120);
 
-  Serial.println("ARMS RAISED");
+  setServoAngle(SERVO3, 60);
+  setServoAngle(SERVO4, 120);
+
+  setServoAngle(SERVO5, 60);
+  setServoAngle(SERVO6, 120);
 }
 
-
-// ============================================================
-// LOWER ALL ARMS
-// ============================================================
-
-void lowerArms()
+void stairPosition2()
 {
-  setAllServos(SERVO_LOWERED);
+  setServoAngle(SERVO1, 120);
+  setServoAngle(SERVO2, 60);
 
-  Serial.println("ARMS LOWERED");
+  setServoAngle(SERVO3, 120);
+  setServoAngle(SERVO4, 60);
+
+  setServoAngle(SERVO5, 120);
+  setServoAngle(SERVO6, 60);
 }
 
+// ======================================================
+// BASIC STAIR-CLIMBING SEQUENCE
+// ======================================================
 
-// ============================================================
-// SMOOTH SERVO MOVEMENT
-// ============================================================
-
-void smoothServos(int targetAngle)
+void stairClimb()
 {
-  targetAngle = constrain(targetAngle, 0, 180);
+  Serial.println("Starting stair climbing sequence");
 
-  int currentAngle = SERVO_CENTER;
-
-  if (targetAngle > currentAngle)
-  {
-    for (int angle = currentAngle; angle <= targetAngle; angle++)
-    {
-      servo1.write(angle);
-      servo2.write(angle);
-      servo3.write(angle);
-      servo4.write(angle);
-      servo5.write(angle);
-      servo6.write(angle);
-
-      delay(15);
-    }
-  }
-  else
-  {
-    for (int angle = currentAngle; angle >= targetAngle; angle--)
-    {
-      servo1.write(angle);
-      servo2.write(angle);
-      servo3.write(angle);
-      servo4.write(angle);
-      servo5.write(angle);
-      servo6.write(angle);
-
-      delay(15);
-    }
-  }
-}
-
-
-// ============================================================
-// STAIR CLIMBING SEQUENCE
-//
-// This is a basic mechanical sequence.
-// The exact angles/timing MUST be calibrated on your rover.
-// ============================================================
-
-void climbStairs()
-{
-  Serial.println();
-  Serial.println("================================");
-  Serial.println("STARTING STAIR CLIMB");
-  Serial.println("================================");
-
-  // ----------------------------------------------------------
-  // STEP 1
-  // Stop rover
-  // ----------------------------------------------------------
-
-  stopMotors();
-  delay(500);
-
-
-  // ----------------------------------------------------------
-  // STEP 2
-  // Raise climbing mechanism
-  // ----------------------------------------------------------
-
-  Serial.println("STEP 1: RAISING ARMS");
-
-  setAllServos(SERVO_RAISED);
-
+  // Step 1 - position mechanism
+  allStop();
+  stairPosition1();
   delay(1000);
 
+  // Step 2 - move forward
+  allForward();
+  delay(1200);
 
-  // ----------------------------------------------------------
-  // STEP 3
-  // Move slowly forward
-  // ----------------------------------------------------------
-
-  Serial.println("STEP 2: MOVING FORWARD");
-
-  motorSpeed = 100;
-
-  moveForward();
-
-  delay(1500);
-
-  stopMotors();
-
-  delay(500);
-
-
-  // ----------------------------------------------------------
-  // STEP 4
-  // Lower arms
-  // ----------------------------------------------------------
-
-  Serial.println("STEP 3: LOWERING ARMS");
-
-  setAllServos(SERVO_LOWERED);
-
+  // Step 3 - change servo position
+  allStop();
+  stairPosition2();
   delay(1000);
 
+  // Step 4 - move forward again
+  allForward();
+  delay(1200);
 
-  // ----------------------------------------------------------
-  // STEP 5
-  // Move forward again
-  // ----------------------------------------------------------
-
-  Serial.println("STEP 4: MOVING OVER STEP");
-
-  moveForward();
-
-  delay(1500);
-
-  stopMotors();
-
-  delay(500);
-
-
-  // ----------------------------------------------------------
-  // STEP 6
-  // Raise arms again
-  // ----------------------------------------------------------
-
-  Serial.println("STEP 5: RAISING ARMS");
-
-  setAllServos(SERVO_RAISED);
-
-  delay(1000);
-
-
-  // ----------------------------------------------------------
-  // STEP 7
-  // Continue forward
-  // ----------------------------------------------------------
-
-  Serial.println("STEP 6: CONTINUING FORWARD");
-
-  motorSpeed = 100;
-
-  moveForward();
-
-  delay(2000);
-
-  stopMotors();
-
-
-  // ----------------------------------------------------------
-  // STEP 8
-  // Return servos to center
-  // ----------------------------------------------------------
-
-  Serial.println("STEP 7: CENTERING SERVOS");
-
+  // Step 5 - center mechanism
+  allStop();
   centerServos();
-
   delay(1000);
 
-
-  Serial.println("================================");
-  Serial.println("STAIR SEQUENCE FINISHED");
-  Serial.println("================================");
-
-  // Restore normal speed
-  motorSpeed = 150;
+  Serial.println("Stair sequence completed");
 }
 
-
-// ============================================================
-// MOTOR TEST
-// ============================================================
-
-void motorTest()
-{
-  Serial.println();
-  Serial.println("MOTOR TEST START");
-
-  // M1
-  Serial.println("Testing M1");
-  motorControl(M1_PWM, M1_DIR, 120);
-  delay(1000);
-  motorControl(M1_PWM, M1_DIR, 0);
-  delay(300);
-
-  // M2
-  Serial.println("Testing M2");
-  motorControl(M2_PWM, M2_DIR, 120);
-  delay(1000);
-  motorControl(M2_PWM, M2_DIR, 0);
-  delay(300);
-
-  // M3
-  Serial.println("Testing M3");
-  motorControl(M3_PWM, M3_DIR, 120);
-  delay(1000);
-  motorControl(M3_PWM, M3_DIR, 0);
-  delay(300);
-
-  // M4
-  Serial.println("Testing M4");
-  motorControl(M4_PWM, M4_DIR, 120);
-  delay(1000);
-  motorControl(M4_PWM, M4_DIR, 0);
-  delay(300);
-
-  // M5
-  Serial.println("Testing M5");
-  motorControl(M5_PWM, M5_DIR, 120);
-  delay(1000);
-  motorControl(M5_PWM, M5_DIR, 0);
-  delay(300);
-
-  // M6
-  Serial.println("Testing M6");
-  motorControl(M6_PWM, M6_DIR, 120);
-  delay(1000);
-  motorControl(M6_PWM, M6_DIR, 0);
-
-  Serial.println("MOTOR TEST FINISHED");
-}
-
-
-// ============================================================
-// SERVO TEST
-// ============================================================
-
-void servoTest()
-{
-  Serial.println();
-  Serial.println("SERVO TEST START");
-
-  Serial.println("Moving to 90 degrees");
-
-  setAllServos(90);
-
-  delay(1000);
-
-  Serial.println("Moving to 70 degrees");
-
-  setAllServos(70);
-
-  delay(1000);
-
-  Serial.println("Moving to 120 degrees");
-
-  setAllServos(120);
-
-  delay(1000);
-
-  Serial.println("Returning to 90 degrees");
-
-  setAllServos(90);
-
-  Serial.println("SERVO TEST FINISHED");
-}
-
-
-// ============================================================
-// PRINT COMMANDS
-// ============================================================
-
-void printCommands()
-{
-  Serial.println();
-  Serial.println("================================");
-  Serial.println(" STAIR CLIMBING ROVER CONTROL");
-  Serial.println("================================");
-
-  Serial.println("F = Forward");
-  Serial.println("B = Backward");
-  Serial.println("L = Left");
-  Serial.println("R = Right");
-  Serial.println("S = Stop");
-
-  Serial.println("U = Raise arms");
-  Serial.println("D = Lower arms");
-  Serial.println("C = Center servos");
-
-  Serial.println("T = Motor test");
-  Serial.println("V = Servo test");
-
-  Serial.println("X = Stair climbing sequence");
-
-  Serial.println("1 = Speed 80");
-  Serial.println("2 = Speed 120");
-  Serial.println("3 = Speed 160");
-  Serial.println("4 = Speed 200");
-
-  Serial.println("H = Show commands");
-
-  Serial.println("================================");
-}
-
-
-// ============================================================
+// ======================================================
 // SETUP
-// ============================================================
+// ======================================================
 
 void setup()
 {
   Serial.begin(115200);
 
   // Motor pins
-  pinMode(M1_PWM, OUTPUT);
-  pinMode(M1_DIR, OUTPUT);
+  pinMode(M1_IN1, OUTPUT);
+  pinMode(M1_IN2, OUTPUT);
 
-  pinMode(M2_PWM, OUTPUT);
-  pinMode(M2_DIR, OUTPUT);
+  pinMode(M2_IN1, OUTPUT);
+  pinMode(M2_IN2, OUTPUT);
 
-  pinMode(M3_PWM, OUTPUT);
-  pinMode(M3_DIR, OUTPUT);
+  pinMode(M3_IN1, OUTPUT);
+  pinMode(M3_IN2, OUTPUT);
 
-  pinMode(M4_PWM, OUTPUT);
-  pinMode(M4_DIR, OUTPUT);
+  pinMode(M4_IN1, OUTPUT);
+  pinMode(M4_IN2, OUTPUT);
 
-  pinMode(M5_PWM, OUTPUT);
-  pinMode(M5_DIR, OUTPUT);
+  pinMode(M5_IN1, OUTPUT);
+  pinMode(M5_IN2, OUTPUT);
 
-  pinMode(M6_PWM, OUTPUT);
-  pinMode(M6_DIR, OUTPUT);
+  pinMode(M6_IN1, OUTPUT);
+  pinMode(M6_IN2, OUTPUT);
 
+  // Stop motors at startup
+  allStop();
 
-  // Attach servos
-  servo1.attach(SERVO1_PIN);
-  servo2.attach(SERVO2_PIN);
-  servo3.attach(SERVO3_PIN);
-  servo4.attach(SERVO4_PIN);
-  servo5.attach(SERVO5_PIN);
-  servo6.attach(SERVO6_PIN);
+  // Start PCA9685
+  pwm.begin();
+  pwm.setOscillatorFrequency(27000000);
+  pwm.setPWMFreq(50);
 
+  delay(500);
 
-  // Initial condition
-  stopMotors();
-
-  setAllServos(SERVO_CENTER);
-
-  delay(1000);
-
+  // Center servos
+  centerServos();
 
   Serial.println();
-  Serial.println("================================");
-  Serial.println("ROVER SYSTEM READY");
-  Serial.println("Arduino Mega 2560");
-  Serial.println("6 Motors + 6 Servos");
-  Serial.println("================================");
-
-  printCommands();
+  Serial.println("==============================");
+  Serial.println("STAir CLIMBING ROVER");
+  Serial.println("==============================");
+  Serial.println("F = Forward");
+  Serial.println("B = Backward");
+  Serial.println("L = Left");
+  Serial.println("R = Right");
+  Serial.println("S = Stop");
+  Serial.println("C = Center Servos");
+  Serial.println("T = Stair Climb");
+  Serial.println("==============================");
 }
 
-
-// ============================================================
+// ======================================================
 // LOOP
-// ============================================================
+// ======================================================
 
 void loop()
 {
-  if (Serial.available() > 0)
+  if (Serial.available())
   {
     char command = Serial.read();
 
-    // Convert lowercase to uppercase
-    if (command >= 'a' && command <= 'z')
+    switch (command)
     {
-      command = command - 32;
-    }
+      case 'F':
+      case 'f':
+        Serial.println("FORWARD");
+        allForward();
+        break;
 
+      case 'B':
+      case 'b':
+        Serial.println("BACKWARD");
+        allBackward();
+        break;
 
-    // --------------------------------------------------------
-    // MOVEMENT
-    // --------------------------------------------------------
+      case 'L':
+      case 'l':
+        Serial.println("LEFT");
+        turnLeft();
+        break;
 
-    if (command == 'F')
-    {
-      moveForward();
-    }
+      case 'R':
+      case 'r':
+        Serial.println("RIGHT");
+        turnRight();
+        break;
 
-    else if (command == 'B')
-    {
-      moveBackward();
-    }
+      case 'S':
+      case 's':
+        Serial.println("STOP");
+        allStop();
+        break;
 
-    else if (command == 'L')
-    {
-      turnLeft();
-    }
+      case 'C':
+      case 'c':
+        Serial.println("CENTER SERVOS");
+        allStop();
+        centerServos();
+        break;
 
-    else if (command == 'R')
-    {
-      turnRight();
-    }
+      case 'T':
+      case 't':
+        stairClimb();
+        break;
 
-    else if (command == 'S')
-    {
-      stopMotors();
-    }
-
-
-    // --------------------------------------------------------
-    // SERVOS
-    // --------------------------------------------------------
-
-    else if (command == 'U')
-    {
-      raiseArms();
-    }
-
-    else if (command == 'D')
-    {
-      lowerArms();
-    }
-
-    else if (command == 'C')
-    {
-      centerServos();
-    }
-
-
-    // --------------------------------------------------------
-    // TESTS
-    // --------------------------------------------------------
-
-    else if (command == 'T')
-    {
-      stopMotors();
-      motorTest();
-    }
-
-    else if (command == 'V')
-    {
-      stopMotors();
-      servoTest();
-    }
-
-
-    // --------------------------------------------------------
-    // STAIR CLIMB
-    // --------------------------------------------------------
-
-    else if (command == 'X')
-    {
-      climbStairs();
-    }
-
-
-    // --------------------------------------------------------
-    // SPEED
-    // --------------------------------------------------------
-
-    else if (command == '1')
-    {
-      motorSpeed = 80;
-      Serial.println("Speed = 80");
-    }
-
-    else if (command == '2')
-    {
-      motorSpeed = 120;
-      Serial.println("Speed = 120");
-    }
-
-    else if (command == '3')
-    {
-      motorSpeed = 160;
-      Serial.println("Speed = 160");
-    }
-
-    else if (command == '4')
-    {
-      motorSpeed = 200;
-      Serial.println("Speed = 200");
-    }
-
-
-    // --------------------------------------------------------
-    // HELP
-    // --------------------------------------------------------
-
-    else if (command == 'H')
-    {
-      printCommands();
+      default:
+        Serial.println("Unknown command");
+        break;
     }
   }
 }
